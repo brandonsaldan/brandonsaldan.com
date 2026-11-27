@@ -72,6 +72,7 @@ export default defineConfig({
     integrations: [
         mdx(),
         sitemap({
+            filter: (page) => !new URL(page).pathname.startsWith('/c/'),
             serialize(item) {
                 const date = lastModified.get(new URL(item.url).pathname);
                 return date ? { ...item, lastmod: date.toISOString() } : item;
