@@ -64,6 +64,8 @@ const research = defineCollection({
         excerpt: z.string().optional(),
         publishDate: z.coerce.date(),
         paperType: z.string(),
+        publisher: z.string().optional(),
+        publishPlace: z.string().optional(),
         pdfUrl: z.string(),
         replicationUrl: z.string().url().optional(),
         readingTime: z.number().optional(),

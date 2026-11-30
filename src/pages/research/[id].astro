@@ -2,7 +2,7 @@
 import { getCollection, render, type CollectionEntry } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Button from '../../components/Button.astro';
-import { formatResearchDate, researchCitation } from '../../utils/research-utils';
+import { formatResearchDate, isBook, researchCitation, researchNoun } from '../../utils/research-utils';
 import { ogCard, socialImage } from '../../utils/image-utils';
 import { orcid } from '../../data/site-config';
 import { breadcrumbs, personRef } from '../../utils/structured-data';
@@ -15,7 +15,9 @@ export async function getStaticPaths() {
 
 type Props = { paper: CollectionEntry<'research'> };
 const { paper } = Astro.props;
-const { title, shortTitle, subtitle, publishDate, paperType, pageCount, doi, pdfUrl, repositories, frameworks, excerpt, researchContext, summary, replicationUrl } = paper.data;
+const { title, shortTitle, subtitle, publishDate, paperType, pageCount, doi, pdfUrl, repositories, frameworks, excerpt, researchContext, summary, replicationUrl, publisher } = paper.data;
+const book = isBook(paper);
+const noun = researchNoun(paper);
 const { Content } = await render(paper);
 const citation = researchCitation(paper);
 const pageURL = new URL(`/research/${paper.id}/`, Astro.site).href;
@@ -23,9 +25,10 @@ const companionPost = (await getCollection('blog')).find((post) => post.data.rep
 const pdfURL = new URL(pdfUrl, Astro.site).href;
 const schema = [
     {
-        '@type': 'ScholarlyArticle',
+        '@type': book ? 'Book' : 'ScholarlyArticle',
         '@id': `${pageURL}#article`,
-        headline: title,
+        ...(book ? { name: title, numberOfPages: pageCount, bookFormat: 'https://schema.org/EBook' } : { headline: title }),
+        ...(book && publisher ? { publisher: { '@type': 'Person', name: publisher } } : {}),
         author: personRef,
         datePublished: publishDate.toISOString(),
         description: excerpt,
@@ -50,6 +53,7 @@ const linkClasses = 'underline decoration-dashed decoration-1 underline-offset-2
         <meta name="citation_publication_date" content={publishDate.toISOString().slice(0, 10).replaceAll('-', '/')} />
         <meta name="citation_doi" content={doi} />
         <meta name="citation_pdf_url" content={pdfURL} />
+        {book && publisher && <meta name="citation_publisher" content={publisher} />}
         <meta name="citation_abstract_html_url" content={pageURL} />
     </Fragment>
 
@@ -113,7 +117,7 @@ const linkClasses = 'underline decoration-dashed decoration-1 underline-offset-2
 
             <aside class="self-start sm:sticky sm:top-8">
                 <div class="border-t-2 border-main pt-4">
-                    <p class="text-xs uppercase tracking-[0.16em] text-main/50">Access this paper</p>
+                    <p class="text-xs uppercase tracking-[0.16em] text-main/50">Access this {noun}</p>
                     <Button class="mt-4 w-full" href={pdfUrl} target="_blank" rel="noreferrer">Read PDF <span class="ml-2 text-xs not-italic">↗</span></Button>
                     {replicationUrl && <Button class="mt-3 w-full" href={replicationUrl}>Replication Files <span class="ml-2 text-xs not-italic">↓</span></Button>}
                     <div class="mt-5 divide-y divide-main/15 border-y border-main/15">
@@ -124,7 +128,7 @@ const linkClasses = 'underline decoration-dashed decoration-1 underline-offset-2
                         {companionPost && <a class={`block py-3 text-sm ${linkClasses}`} href={`/blog/${companionPost.id}/`}>Blog Post <span class="float-right">→</span></a>}
                     </div>
                     <div class="mt-4">
-                        <p class="text-xs uppercase tracking-[0.16em] text-main/50">Paper details</p>
+                        <p class="text-xs uppercase tracking-[0.16em] text-main/50">{book ? 'Book' : 'Paper'} details</p>
                         <dl class="mt-4 space-y-4 text-sm leading-relaxed">
                             <div><dt class="text-main/50">Format</dt><dd>{paperType}</dd></div>
                             <div><dt class="text-main/50">Length</dt><dd>{pageCount} Pages</dd></div>
@@ -137,7 +141,7 @@ const linkClasses = 'underline decoration-dashed decoration-1 underline-offset-2
 
         <div class="mt-12 sm:mt-16">
             <details>
-                <summary class="w-fit cursor-pointer font-serif text-lg italic hover:underline hover:underline-offset-2">Cite this paper</summary>
+                <summary class="w-fit cursor-pointer font-serif text-lg italic hover:underline hover:underline-offset-2">Cite this {noun}</summary>
                 <div class="mt-5 max-w-2xl rounded-sm bg-muted px-5 py-4 sm:px-6">
                     <p class="text-sm leading-relaxed" data-citation-text>{citation}</p>
                 </div>

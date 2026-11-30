@@ -6,6 +6,7 @@ import { personRef } from '../utils/structured-data';
 import Button from '../components/Button.astro';
 import { certifications, education, experience, honors, lenses, projects, skills, volunteering, type ResumeEntry, type ResumeNote } from '../data/resume';
 import { sortItemsByDateDesc } from '../utils/data-utils';
+import { isBook } from '../utils/research-utils';
 
 const description = 'Experience, education, research, and projects across technology, data, and policy.';
 const research = (await getCollection('research')).sort(sortItemsByDateDesc);
@@ -55,19 +56,37 @@ const papers = await Promise.all(research.map(async (paper) => {
     const year = paper.data.publishDate.getUTCFullYear();
     const doiUrl = `https://doi.org/${paper.data.doi}`;
     const key = `saldan${year}${paper.data.shortTitle.toLowerCase().replace(/^(the|an?) /, '').match(/[a-z]+/)?.[0] ?? ''}`;
-    const apa = `Saldan, B. (${year}). ${paper.data.title} [${paper.data.paperType}]. University of North Carolina at Charlotte. ${doiUrl}`;
-    const bibtex = [
-        `@misc{${key},`,
-        `  author       = {Saldan, Brandon},`,
-        `  title        = {{${paper.data.title.replace(/(\d)-(\d)/g, '$1--$2')}}},`,
-        `  year         = {${year}},`,
-        `  howpublished = {${paper.data.paperType}, University of North Carolina at Charlotte},`,
+    const book = isBook(paper);
+    const { title, paperType, publisher, publishPlace } = paper.data;
+    const bibTitle = `{${title.replace(/(\d)-(\d)/g, '$1--$2')}}`;
+    const author = book ? 'Saldan, B. M.' : 'Saldan, B.';
+    const typeLabel = book ? '' : ` [${paperType}]`;
+    const source = book ? '' : ' University of North Carolina at Charlotte.';
+    const venue = book ? [paperType, publishPlace].filter(Boolean).join(', ') : `${paperType}, University of North Carolina at Charlotte`;
+    const apa = `${author} (${year}). ${title}${typeLabel}.${source} ${doiUrl}`;
+    const bibtex = (book
+        ? [
+            `@book{${key},`,
+            `  author       = {Saldan, Brandon M.},`,
+            `  title        = {${bibTitle}},`,
+            `  year         = {${year}},`,
+            ...(publisher ? [`  publisher    = {${publisher}},`] : []),
+            ...(publishPlace ? [`  address      = {${publishPlace}},`] : []),
+        ]
+        : [
+            `@misc{${key},`,
+            `  author       = {Saldan, Brandon},`,
+            `  title        = {${bibTitle}},`,
+            `  year         = {${year}},`,
+            `  howpublished = {${paperType}, University of North Carolina at Charlotte},`,
+        ]
+    ).concat([
         `  doi          = {${paper.data.doi}},`,
         `  url          = {${doiUrl}}`,
         `}`,
-    ].join('\n');
+    ]).join('\n');
     const { Content } = await render(paper);
-    return { paper, year, doiUrl, apa, bibtex, Content };
+    return { paper, year, doiUrl, author, typeLabel, source, venue, apa, bibtex, Content };
 }));
 ---
 
@@ -143,11 +162,11 @@ const papers = await Promise.all(research.map(async (paper) => {
             <section class="resume-section" id="resume-publications" aria-labelledby="resume-publications-label">
                 <h2 id="resume-publications-label" class="resume-label">Publications</h2>
                 <ol class="resume-entries resume-citations">
-                    {papers.map(({ paper, year, doiUrl, apa, bibtex, Content }) => (
+                    {papers.map(({ paper, year, doiUrl, author, typeLabel, source, venue, apa, bibtex, Content }) => (
                         <li class="resume-citation resume-item" data-lenses="research">
-                            Saldan, B. ({year}).
-                            <a href={`/research/${paper.id}/`}><cite>{paper.data.title}</cite></a>.
-                            {paper.data.paperType}, University of North Carolina at Charlotte.
+                            {author} ({year}).{' '}
+                            <a href={`/research/${paper.id}/`}><cite>{paper.data.title}</cite></a>.{' '}
+                            {venue}.{' '}
                             <a class="resume-doi" href={doiUrl} target="_blank" rel="noopener noreferrer">doi:{paper.data.doi}</a>
                             <span class="resume-paper-actions">
                                 <span aria-hidden="true">·</span>
@@ -159,7 +178,7 @@ const papers = await Promise.all(research.map(async (paper) => {
                             <div class="resume-paper-panel resume-cite" id={`resume-cite-${paper.id}`} hidden>
                                 <div class="resume-cite-format">
                                     <div class="resume-cite-head"><span>APA</span><button type="button" class="resume-copy" data-copy={apa}>Copy</button></div>
-                                    <p>Saldan, B. ({year}). <i>{paper.data.title}</i> [{paper.data.paperType}]. University of North Carolina at Charlotte. {doiUrl}</p>
+                                    <p>{author} ({year}). <i>{paper.data.title}</i>{typeLabel}.{source} {doiUrl}</p>
                                 </div>
                                 <div class="resume-cite-format">
                                     <div class="resume-cite-head"><span>BibTeX</span><button type="button" class="resume-copy" data-copy={bibtex}>Copy</button></div>
