@@ -7,7 +7,7 @@ frameworks: ["Genealogy", "Eastern Galicia", "Greek Catholic Parish Registers", 
 doi: "10.17613/hp963-hkh71"
 repositories:
   kcworks: "https://works.hcommons.org/records/hp963-hkh71"
-  researchGate: "https://www.researchgate.net/publication/418592038_The_Saldan_Families_of_Hnizdychiv_A_Genealogical_and_Documentary_History
+  researchGate: "https://www.researchgate.net/publication/418592038_The_Saldan_Families_of_Hnizdychiv_A_Genealogical_and_Documentary_History"
   academia: "https://www.academia.edu/182416047/The_Saldan_Families_of_Hnizdychiv_A_Genealogical_and_Documentary_History"
 image:
   src: "../../assets/research/saldan-families-of-hnizdychiv.webp"
