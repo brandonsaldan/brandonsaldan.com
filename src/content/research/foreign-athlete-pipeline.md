@@ -11,7 +11,7 @@ repositories:
   academia: "https://www.academia.edu/165264001/The_Foreign_Athlete_Pipeline_International_Recruiting_in_American_College_Athletics_as_a_Geopolitical_and_National_Security_Issue_1952_2026"
 image:
   src: "../../assets/research/foreign-athlete-pipeline.webp"
-  alt: "Oil painting of red curtains framing purple trees"
+  alt: "Oil painting of an orange and pink house seen through bare branches and a green shrub"
 pageCount: 25
 summary:
   - "Recruiting foreign athletes to American colleges has never been only about sports. Since the Cold War it has served American soft power, and it later grew up alongside foreign government programs that recruited talent from the same universities."
