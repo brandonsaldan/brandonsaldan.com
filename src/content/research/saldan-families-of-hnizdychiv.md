@@ -2,7 +2,7 @@
 title: "The Saldan Families of Hnizdychiv: A Genealogical and Documentary History"
 shortTitle: "The Saldan Families of Hnizdychiv"
 subtitle: "A Genealogical and Documentary History"
-researchContext: "Researched, written, and published independently in Chapel Hill, North Carolina. First edition, November 2026. Library of Congress Control Number 2026925562."
+researchContext: "Researched, written, and published independently in Chapel Hill, North Carolina. First edition, December 2026. Library of Congress Control Number 2026925562."
 frameworks: ["Genealogy", "Eastern Galicia", "Greek Catholic Parish Registers", "Ukrainian History", "Emigration"]
 doi: "10.17613/hp963-hkh71"
 repositories:
