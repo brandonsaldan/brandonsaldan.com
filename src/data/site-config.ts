@@ -148,6 +148,7 @@ const siteConfig: SiteConfig = {
   ],
   profiles: [
     "https://scholar.google.com/citations?user=uRjKpkYAAAAJ",
+    "https://www.wikidata.org/wiki/Q141805177",
     "https://profile.hcommons.org/members/brandonsaldan/",
     "https://www.researchgate.net/profile/Brandon-Saldan",
     "https://uncc.academia.edu/BrandonSaldan",

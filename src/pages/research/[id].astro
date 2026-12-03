@@ -15,7 +15,7 @@ export async function getStaticPaths() {
 
 type Props = { paper: CollectionEntry<'research'> };
 const { paper } = Astro.props;
-const { title, shortTitle, subtitle, publishDate, paperType, pageCount, doi, pdfUrl, repositories, frameworks, excerpt, researchContext, summary, replicationUrl, publisher } = paper.data;
+const { title, shortTitle, subtitle, publishDate, paperType, pageCount, doi, pdfUrl, repositories, frameworks, excerpt, researchContext, summary, replicationUrl, publisher, author, languages, wikidata, hardcover } = paper.data;
 const book = isBook(paper);
 const noun = researchNoun(paper);
 const { Content } = await render(paper);
@@ -23,23 +23,55 @@ const citation = researchCitation(paper);
 const pageURL = new URL(`/research/${paper.id}/`, Astro.site).href;
 const companionPost = (await getCollection('blog')).find((post) => post.data.repository?.href === pageURL);
 const pdfURL = new URL(pdfUrl, Astro.site).href;
+const workRef = { '@id': `${pageURL}#work` };
+const editionRef = { '@id': `${pageURL}#article` };
+const hardcoverRef = { '@id': `${pageURL}#hardcover` };
+const publisherNode = publisher && (publisher === author ? personRef : { '@type': 'Person', name: publisher });
+const inLanguage = languages.length > 1 ? languages : languages[0];
+const relatedEditions = [
+    ...(wikidata ? [{
+        '@type': 'Book',
+        ...workRef,
+        name: title,
+        author: personRef,
+        inLanguage,
+        sameAs: wikidata.work,
+        workExample: [editionRef, ...(hardcover ? [hardcoverRef] : [])]
+    }] : []),
+    ...(hardcover ? [{
+        '@type': 'Book',
+        ...hardcoverRef,
+        name: title,
+        author: personRef,
+        publisher: publisherNode,
+        datePublished: publishDate.toISOString(),
+        bookFormat: 'https://schema.org/Hardcover',
+        numberOfPages: pageCount,
+        isbn: hardcover.isbn.replaceAll('-', ''),
+        identifier: { '@type': 'PropertyValue', propertyID: 'LCCN', value: hardcover.lccn },
+        inLanguage,
+        sameAs: hardcover.wikidata,
+        exampleOfWork: wikidata && workRef
+    }] : [])
+];
 const schema = [
     {
         '@type': book ? 'Book' : 'ScholarlyArticle',
-        '@id': `${pageURL}#article`,
+        ...editionRef,
         ...(book ? { name: title, numberOfPages: pageCount, bookFormat: 'https://schema.org/EBook' } : { headline: title }),
-        ...(book && publisher ? { publisher: { '@type': 'Person', name: publisher } } : {}),
+        ...(book ? { publisher: publisherNode, exampleOfWork: wikidata && workRef } : {}),
         author: personRef,
         datePublished: publishDate.toISOString(),
         description: excerpt,
         url: pageURL,
         mainEntityOfPage: { '@id': `${pageURL}#webpage` },
         identifier: { '@type': 'PropertyValue', propertyID: 'DOI', value: doi },
-        sameAs: [`https://doi.org/${doi}`, ...Object.values(repositories)],
+        sameAs: [`https://doi.org/${doi}`, ...Object.values(repositories), ...(wikidata ? [wikidata.edition] : [])],
         encoding: { '@type': 'MediaObject', contentUrl: pdfURL, encodingFormat: 'application/pdf' },
         keywords: frameworks.join(', '),
-        inLanguage: 'en'
+        inLanguage
     },
+    ...relatedEditions,
     breadcrumbs(pageURL, [['Research', '/research/'], [shortTitle, `/research/${paper.id}/`]])
 ];
 const linkClasses = 'underline decoration-dashed decoration-1 underline-offset-2 hover:decoration-solid';
@@ -48,7 +80,7 @@ const linkClasses = 'underline decoration-dashed decoration-1 underline-offset-2
 <BaseLayout title={paper.data.seo?.title ?? shortTitle} description={paper.data.seo?.description ?? excerpt} image={(await socialImage(paper.data.seo?.image)) ?? ogCard(`research/${paper.id}`, shortTitle)} pageType="article" page={{ breadcrumb: { '@id': `${pageURL}#breadcrumb` } }} schema={schema} showHeader={false}>
     <Fragment slot="head">
         <meta name="citation_title" content={title} />
-        <meta name="citation_author" content="Brandon Saldan" />
+        <meta name="citation_author" content={author} />
         <meta name="citation_author_orcid" content={orcid} />
         <meta name="citation_publication_date" content={publishDate.toISOString().slice(0, 10).replaceAll('-', '/')} />
         <meta name="citation_doi" content={doi} />
@@ -70,7 +102,7 @@ const linkClasses = 'underline decoration-dashed decoration-1 underline-offset-2
                 <div>
                     <p class="text-xs uppercase tracking-[0.16em] text-main/50">Author</p>
                     <p class="mt-2 flex items-center gap-1.5 text-sm leading-relaxed">
-                        Brandon Saldan
+                        {author}
                         <a class="shrink-0 transition-opacity hover:opacity-75" href={orcid} target="_blank" rel="noreferrer" aria-label="ORCID iD" title="ORCID iD">
                             <svg class="h-4 w-4" viewBox="0 0 256 256" aria-hidden="true">
                                 <path fill="#A6CE39" d="M256 128c0 70.7-57.3 128-128 128S0 198.7 0 128 57.3 0 128 0s128 57.3 128 128z" />

@@ -32,7 +32,7 @@ export const person: SchemaNode = {
     '@type': 'Person',
     ...personRef,
     name: siteConfig.title,
-    alternateName: ['brandonsaldan', 'B. Saldan'],
+    alternateName: ['Brandon M. Saldan', 'brandonsaldan', 'B. Saldan'],
     url: siteURL,
     description: siteConfig.description,
     image: siteConfig.portrait && absoluteURL(siteConfig.portrait.src),
