@@ -112,6 +112,12 @@ const siteConfig: SiteConfig = {
       section: 'personal',
       showOnHome: false,
     },
+    {
+      text: "Photography",
+      href: "/photography/",
+      section: 'personal',
+      showOnHome: false,
+    },
   ],
   footerNavLinks: [
     {

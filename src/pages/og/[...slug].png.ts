@@ -23,6 +23,7 @@ const pages: Record<string, string> = {
     grants: 'Grants',
     travel: 'Travel',
     listening: 'Listening',
+    photography: 'Photography',
     resume: 'Résumé',
     contact: 'Contact'
 };

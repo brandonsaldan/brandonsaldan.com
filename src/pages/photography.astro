@@ -1,0 +1,543 @@
+---
+import { Image, getImage } from 'astro:assets';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { ogCard } from '../utils/image-utils';
+import { absoluteURL, personRef } from '../utils/structured-data';
+
+type Photo = {
+  file: string;
+  focus?: string;
+  name: string;
+  alt: string;
+  date?: string;
+  time?: string;
+  place: string;
+  camera: string;
+  lens: string;
+  exposure: string;
+  integration?: string;
+  mount?: string;
+  processing?: string;
+};
+
+const images = import.meta.glob<{ default: ImageMetadata }>('../assets/photography/*.webp', { eager: true });
+
+const photos: Photo[] = [
+  {
+    file: '1.webp',
+    name: 'Orion I',
+    alt: 'Orion high in a star-filled sky that fades to bright blue above trees smeared sideways by the stacking',
+    date: '2026-12-07',
+    time: '8:20–8:31 PM',
+    place: 'Chapel Hill, NC',
+    camera: 'Canon EOS Rebel T3i',
+    lens: 'EF-S 18–55mm f/3.5–5.6 IS II at 34mm',
+    exposure: '10 s · f/4.5 · ISO 1600',
+    integration: '56 × 10 s (9 min 20 s)',
+    mount: 'Fixed tripod',
+    processing: 'Stacked in Siril without calibration frames. Background extraction, green-cast removal and stretch in Siril; finished in Pixelmator Pro.',
+  },
+  {
+    file: '2.webp',
+    name: 'Orion II',
+    alt: 'Orion and the Orion Nebula above a sharp, dark treeline, with Betelgeuse glowing orange at the far left and a faint glow along the horizon',
+    date: '2026-12-07',
+    time: '8:20–8:31 PM',
+    place: 'Chapel Hill, NC',
+    camera: 'Canon EOS Rebel T3i',
+    lens: 'EF-S 18–55mm f/3.5–5.6 IS II at 34mm',
+    exposure: '10 s · f/4.5 · ISO 1600',
+    integration: '63 × 10 s (10 min 30 s)',
+    mount: 'Fixed tripod',
+    processing: 'Sky aligned and stacked in Siril with the foreground masked out; foreground blended from a median of the unaligned frames. Gradient removal, star-color calibration and noise reduction in Siril; finished in Pixelmator Pro.',
+  },
+  {
+    file: '3.webp',
+    name: 'Pleiades',
+    alt: 'The Pleiades star cluster, its brightest blue stars wrapped in a soft blue haze, set in a dense field of white and orange stars',
+    date: '2026-12-12',
+    time: '12:46–12:52 AM',
+    place: 'Chapel Hill, NC',
+    camera: 'Canon EOS Rebel T3i',
+    lens: 'EF-S 18–55mm f/3.5–5.6 IS II at 55mm',
+    exposure: '4 s · f/5.6 · ISO 3200',
+    integration: '50 × 4 s (3 min 20 s)',
+    mount: 'Fixed tripod',
+    processing: 'Stacked in Siril with sensor-pattern correction; gradient, color and noise corrections.',
+  },
+  {
+    file: '4.webp',
+    name: 'Jupiter and Mars in Conjunction',
+    alt: 'Jupiter shining bright white high in a starry sky, with reddish Mars lower left just above the dark silhouettes of pine trees framing the bottom of the frame',
+    date: '2026-12-12',
+    time: '1:06–1:08 AM',
+    place: 'Chapel Hill, NC',
+    camera: 'Canon EOS Rebel T3i',
+    lens: 'EF-S 18–55mm f/3.5–5.6 IS II at 55mm',
+    exposure: '4 s · f/5.6 · ISO 3200',
+    integration: '20 × 4 s (1 min 20 s)',
+    mount: 'Fixed tripod',
+    processing: 'Aligned in Siril and stacked with the trees masked out; foreground blended from a median of the unaligned frames. Gradient removal, color calibration and noise reduction.',
+  },
+];
+
+type Tile = 'feature' | 'portrait' | 'landscape' | 'wide' | 'square';
+type Placement = { x: number; y: number; w: number; h: number };
+
+const tileShapes: Record<Tile, number[]> = { portrait: [1, 3], feature: [2, 6], landscape: [2, 3], wide: [2, 2], square: [1, 2] };
+
+const tilePattern: Tile[] = [
+  'landscape', 'wide', 'square', 'square', 'portrait', 'portrait', 'wide',
+  'feature', 'wide', 'square', 'square', 'wide',
+  'portrait', 'wide', 'portrait', 'square', 'square', 'portrait', 'portrait', 'wide',
+];
+
+const pack = (tiles: Tile[], count: number) => {
+  const cells: boolean[][] = [];
+  const free = (x: number, y: number, w: number, h: number) =>
+    Array.from({ length: h }, (_, dy) => Array.from({ length: w }, (_, dx) => !cells[y + dy]?.[x + dx]).every(Boolean)).every(Boolean);
+  const placements = tiles.map((tile): Placement => {
+    const [width, h] = tileShapes[tile];
+    const w = Math.min(width, count);
+    for (let y = 0; ; y += 1) {
+      for (let x = 0; x + w <= count; x += 1) {
+        if (!free(x, y, w, h)) continue;
+        for (let row = y; row < y + h; row += 1) {
+          cells[row] ??= [];
+          for (let column = x; column < x + w; column += 1) cells[row][column] = true;
+        }
+        return { x, y, w, h };
+      }
+    }
+  });
+  const used = placements.reduce((sum, { w, h }) => sum + w * h, 0);
+  return { placements, gaps: cells.length * count - used };
+};
+
+const cropCost = (tile: Tile, ratio: number) => {
+  const [w, h] = tileShapes[tile];
+  return Math.abs(Math.log((w * 2) / h / ratio)) * 2;
+};
+
+const arrange = (ratios: number[], count: number) => {
+  const base = ratios.map((_, index) => tilePattern[index % tilePattern.length]);
+  const options = Object.keys(tileShapes) as Tile[];
+  const adjustable = base.map((_, index) => index).slice(-4);
+  let best = { placements: [] as Placement[], cost: Infinity };
+  for (let combo = 0; combo < options.length ** adjustable.length; combo += 1) {
+    const tiles = [...base];
+    let changes = 0;
+    adjustable.forEach((index, position) => {
+      const tile = options[Math.floor(combo / options.length ** position) % options.length];
+      changes += (tile === tiles[index] ? 0 : 1) + cropCost(tile, ratios[index]);
+      tiles[index] = tile;
+    });
+    const { placements, gaps } = pack(tiles, count);
+    const cost = gaps * 100 + changes;
+    if (cost < best.cost) best = { placements, cost };
+  }
+  return best.placements;
+};
+
+const formatDate = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+const ratios = photos.map(({ file }) => {
+  const { width, height } = images[`../assets/photography/${file}`].default;
+  return width / height;
+});
+const desktop = arrange(ratios, 4);
+const mobile = arrange(ratios, 2);
+
+const entries = await Promise.all(
+  photos.map(async (photo, index) => {
+    const image = images[`../assets/photography/${photo.file}`].default;
+    return {
+      ...photo,
+      image,
+      number: index + 1,
+      placement: [desktop[index], mobile[index]]
+        .flatMap(({ x, y, w, h }, layout) => {
+          const prefix = layout ? 'm' : 'd';
+          return [`--${prefix}x: ${x + 1}`, `--${prefix}y: ${y + 1}`, `--${prefix}w: ${w}`, `--${prefix}h: ${h}`];
+        })
+        .concat(photo.focus ? [`--focus: ${photo.focus}`] : [])
+        .join('; '),
+      sizes: `(min-width: 640px) ${desktop[index].w * 192}px, ${mobile[index].w * 50}vw`,
+      full: await getImage({ src: image, width: image.width, format: 'webp' }),
+      details: [
+        ['Date', photo.date && [formatDate(photo.date), photo.time].filter(Boolean).join(' · ')],
+        ['Place', photo.place],
+        ['Camera', photo.camera],
+        ['Lens', photo.lens],
+        ['Exposure', photo.exposure],
+        ['Stack', photo.integration],
+        ['Mount', photo.mount],
+      ].filter((detail): detail is [string, string] => Boolean(detail[1])),
+    };
+  })
+);
+
+const description = 'Photography by Brandon Saldan, starting with astrophotography from Chapel Hill, North Carolina.';
+
+const schema = entries.map((photo) => ({
+  '@type': 'Photograph',
+  '@id': `${absoluteURL('/photography/')}#photo-${photo.number}`,
+  name: photo.name,
+  description: photo.alt,
+  ...(photo.date && { dateCreated: photo.date }),
+  contentLocation: { '@type': 'Place', name: photo.place },
+  image: absoluteURL(photo.full.src),
+  creator: personRef,
+  copyrightHolder: personRef,
+}));
+---
+
+<BaseLayout
+  title="Photography"
+  image={ogCard('photography', 'Photography')}
+  description={description}
+  page={{ '@type': 'CollectionPage', hasPart: schema.map((node) => ({ '@id': node['@id'] })) }}
+  schema={schema}
+  showHeader={false}
+>
+  <header class="mb-8 sm:mb-12">
+    <h1 class="mb-3 font-serif text-4xl italic leading-tight sm:mb-4">Photography</h1>
+    <p class="max-w-2xl text-base leading-relaxed sm:text-lg">
+      A selection of my photography, with a recent focus on astrophotography. Click into a photo to view its details.
+    </p>
+  </header>
+
+  <div class="photo-gallery">
+    <div class="photo-grid">
+      {entries.map((photo, index) => (
+        <button
+          type="button"
+          id={`photo-${photo.number}`}
+          class="photo-item group relative block overflow-hidden text-left"
+          style={photo.placement}
+          data-photo-index={index}
+          aria-label={`Open ${photo.name} with shot details`}
+        >
+          <span class="photo-thumb block h-full">
+            <Image
+              src={photo.image}
+              alt={photo.alt}
+              widths={[320, 480, 800, 1200]}
+              sizes={photo.sizes}
+              class="block h-full w-full"
+              loading="lazy"
+              decoding="async"
+            />
+          </span>
+          <span class="photo-hint" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" /></svg>
+            <span class="photo-hint-label">Details</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  </div>
+
+  <dialog data-photo-viewer class="photo-viewer" aria-label="Photo viewer" tabindex="-1">
+    <div class="photo-bar">
+      <span data-photo-counter class="photo-counter" aria-live="polite"></span>
+      <span class="photo-controls">
+        <button type="button" data-photo-prev class="photo-control">Prev</button>
+        <button type="button" data-photo-next class="photo-control">Next</button>
+        <button type="button" data-photo-close class="photo-control">Close</button>
+      </span>
+    </div>
+    {entries.map((photo, index) => (
+      <section data-photo-panel={index} class="photo-panel" aria-label={photo.name} hidden>
+        <div class="photo-stage" data-photo-stage>
+          <img data-src={photo.full.src} width={photo.full.attributes.width} height={photo.full.attributes.height} alt={photo.alt} class="photo-full" decoding="async" />
+        </div>
+        <div class="photo-info">
+          <h2 class="photo-title font-serif italic">{photo.name}</h2>
+          <dl class="photo-details">
+            {photo.details.map(([label, value]) => (
+              <>
+                <dt class="photo-label">{label}</dt>
+                <dd>{label === 'Date' ? <time datetime={photo.date}>{value}</time> : value}</dd>
+              </>
+            ))}
+          </dl>
+          {photo.processing && <p class="photo-processing">{photo.processing}</p>}
+        </div>
+      </section>
+    ))}
+  </dialog>
+</BaseLayout>
+
+<style>
+  .photo-gallery {
+    container-type: inline-size;
+  }
+  .photo-grid {
+    --gap: 0.5rem;
+    --count: 2;
+    display: grid;
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    grid-auto-rows: calc(((100cqi - (var(--count) - 1) * var(--gap)) / var(--count) - var(--gap)) / 2);
+    gap: var(--gap);
+  }
+  .photo-item {
+    grid-column: var(--mx) / span var(--mw);
+    grid-row: var(--my) / span var(--mh);
+  }
+  .photo-item :global(img) {
+    object-fit: cover;
+    object-position: var(--focus, 50% 70%);
+  }
+  @media (min-width: 640px) {
+    .photo-grid {
+      --gap: 0.75rem;
+      --count: 4;
+    }
+    .photo-item {
+      grid-column: var(--dx) / span var(--dw);
+      grid-row: var(--dy) / span var(--dh);
+    }
+  }
+  .photo-item {
+    cursor: zoom-in;
+  }
+  .photo-item:focus-visible {
+    outline: 2px solid rgb(var(--color-text-main));
+    outline-offset: 6px;
+  }
+  .photo-hint {
+    position: absolute;
+    right: 0.6rem;
+    bottom: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.45rem;
+    border: 1px solid rgb(236 233 225 / 0.18);
+    border-radius: 999px;
+    background: rgb(3 3 5 / 0.55);
+    color: rgb(236 233 225 / 0.85);
+    font-size: 0.65rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+  }
+  .photo-hint-label {
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: max-width 0.3s ease, padding 0.3s ease;
+  }
+  .photo-item:hover .photo-hint-label,
+  .photo-item:focus-visible .photo-hint-label {
+    max-width: 5rem;
+    padding-left: 0.4rem;
+    padding-right: 0.15rem;
+  }
+  @media (hover: none) {
+    .photo-item:hover .photo-hint-label {
+      max-width: 0;
+      padding: 0;
+    }
+  }
+  .photo-item:hover .photo-hint,
+  .photo-item:focus-visible .photo-hint {
+    border-color: rgb(236 233 225 / 0.4);
+    background: rgb(3 3 5 / 0.8);
+    color: #ece9e1;
+  }
+  .photo-thumb :global(img) {
+    transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.3s ease;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .photo-item:hover .photo-thumb :global(img) { transform: scale(1.025); }
+  }
+
+  :global(html:has(.photo-viewer[open])) {
+    overflow: hidden;
+  }
+  .photo-viewer {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #030305;
+    color: #ece9e1;
+    overscroll-behavior: contain;
+    outline: none;
+  }
+  .photo-viewer[open] {
+    display: block;
+    overflow-y: auto;
+  }
+  .photo-viewer::backdrop { background: #030305; }
+  .photo-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1rem 1rem;
+    background: linear-gradient(#030305, rgb(3 3 5 / 0.85) 70%, rgb(3 3 5 / 0));
+  }
+  .photo-counter,
+  .photo-label {
+    font-size: 0.65rem;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgb(236 233 225 / 0.55);
+  }
+  .photo-controls {
+    display: flex;
+    gap: 1.25rem;
+  }
+  .photo-control {
+    border-bottom: 1px dashed transparent;
+    padding-bottom: 2px;
+    font-size: 0.7rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgb(236 233 225 / 0.7);
+  }
+  .photo-control:hover,
+  .photo-control:focus-visible {
+    border-color: currentColor;
+    color: #ece9e1;
+    outline: none;
+  }
+  .photo-panel:not([hidden]) {
+    display: grid;
+    gap: 2rem;
+    padding: 0 1rem calc(env(safe-area-inset-bottom, 0px) + 2.5rem);
+  }
+  .photo-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    cursor: zoom-out;
+  }
+  .photo-full {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 7rem);
+  }
+  .photo-info {
+    width: 100%;
+    max-width: 34rem;
+    margin-inline: auto;
+  }
+  .photo-title {
+    font-size: 2rem;
+    line-height: 1.1;
+    color: #ece9e1;
+  }
+  .photo-details {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px dashed rgb(236 233 225 / 0.25);
+    font-size: 0.875rem;
+  }
+  .photo-details dt {
+    line-height: 1.25rem;
+  }
+  .photo-details dd {
+    color: rgb(236 233 225 / 0.85);
+  }
+  .photo-processing {
+    margin-top: 1.25rem;
+    font-family: 'Newsreader Variable', serif;
+    font-size: 0.875rem;
+    font-style: italic;
+    line-height: 1.6;
+    color: rgb(236 233 225 / 0.6);
+  }
+  @media (min-width: 1024px) {
+    .photo-viewer[open] {
+      overflow: hidden;
+    }
+    .photo-bar {
+      position: absolute;
+      inset: 0 0 auto;
+      padding: 1.5rem 2.5rem;
+      background: none;
+    }
+    .photo-panel:not([hidden]) {
+      grid-template-columns: minmax(0, 1fr) 22rem;
+      gap: 3.5rem;
+      height: 100dvh;
+      padding: 4.5rem 2.5rem 2.5rem;
+    }
+    .photo-full {
+      max-height: calc(100dvh - 7rem);
+    }
+    .photo-info {
+      align-self: center;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+  }
+</style>
+
+<script>
+  const initPhotoGallery = () => {
+    const viewer = document.querySelector<HTMLDialogElement>('[data-photo-viewer]');
+    if (!viewer) return;
+    const panels = Array.from(viewer.querySelectorAll<HTMLElement>('[data-photo-panel]'));
+    const counter = viewer.querySelector<HTMLElement>('[data-photo-counter]');
+    let current = 0;
+
+    const load = (index: number) => {
+      const image = panels[index]?.querySelector<HTMLImageElement>('img[data-src]');
+      if (image && !image.getAttribute('src')) image.src = image.dataset.src ?? '';
+    };
+    const show = (index: number) => {
+      current = (index + panels.length) % panels.length;
+      panels.forEach((panel, panelIndex) => {
+        panel.hidden = panelIndex !== current;
+      });
+      load(current);
+      load((current + 1) % panels.length);
+      if (counter) counter.textContent = `${current + 1} / ${panels.length}`;
+      viewer.scrollTop = 0;
+    };
+
+    document.querySelectorAll<HTMLButtonElement>('[data-photo-index]').forEach((button) => {
+      button.addEventListener('click', () => {
+        show(Number(button.dataset.photoIndex));
+        viewer.showModal();
+        viewer.focus();
+      });
+    });
+    viewer.querySelector('[data-photo-prev]')?.addEventListener('click', () => show(current - 1));
+    viewer.querySelector('[data-photo-next]')?.addEventListener('click', () => show(current + 1));
+    viewer.querySelector('[data-photo-close]')?.addEventListener('click', () => viewer.close());
+    viewer.addEventListener('click', (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-photo-stage]')) viewer.close();
+    });
+    viewer.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') show(current - 1);
+      if (event.key === 'ArrowRight') show(current + 1);
+    });
+    viewer.addEventListener('close', () => {
+      document.querySelector<HTMLElement>(`[data-photo-index="${current}"]`)?.focus({ preventScroll: true });
+    });
+  };
+
+  document.addEventListener('astro:page-load', initPhotoGallery);
+</script>
